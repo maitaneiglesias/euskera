@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="eu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aditz Sailkatzailea - 1 Minutu</title>
+    <style>
+        :root {
+            --primary: #2c3e50;
+            --accent: #3498db;
+            --success: #27ae60;
+            --error: #e74c3c;
+            --bg: #f8f9fa;
+        }
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background-color: var(--bg);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+        }
+        #timer {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: var(--error);
+            color: white;
+            padding: 10px 20px;
+            border-radius: 10px;
+            font-size: 1.5rem;
+            font-weight: bold;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        .game-card {
+            background: white;
+            padding: 2rem;
+            border-radius: 20px;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.1);
+            text-align: center;
+            width: 90%;
+            max-width: 400px;
+        }
+        .stats-box {
+            display: flex;
+            justify-content: space-around;
+            font-size: 1rem;
+            color: #7f8c8d;
+            margin-bottom: 10px;
+            font-weight: bold;
+        }
+        .score-box {
+            font-size: 1.8rem;
+            color: var(--accent);
+            font-weight: bold;
+            margin-bottom: 1rem;
+        }
+        #verb-display {
+            font-size: 3.5rem;
+            font-weight: 800;
+            color: var(--primary);
+            margin: 20px 0;
+            min-height: 90px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .button-group {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+        }
+        button {
+            padding: 15px;
+            font-size: 1.1rem;
+            font-weight: bold;
+            cursor: pointer;
+            border: 2px solid var(--accent);
+            border-radius: 12px;
+            background: white;
+            color: var(--accent);
+            transition: all 0.2s;
+        }
+        button:hover:not(:disabled) {
+            background: var(--accent);
+            color: white;
+        }
+        button:disabled { opacity: 0.3; cursor: not-allowed; }
+        
+        #feedback { margin-top: 15px; font-weight: bold; height: 20px; }
+        .correct { color: var(--success); }
+        .wrong { color: var(--error); }
+        
+        #final-msg {
+            display: none;
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: white;
+            padding: 40px;
+            border-radius: 20px;
+            box-shadow: 0 0 100px rgba(0,0,0,0.5);
+            z-index: 100;
+            text-align: center;
+            width: 300px;
+        }
+    </style>
+</head>
+<body>
+
+<div id="timer">01:00</div>
+
+<div class="game-card" id="game-card">
+    <div class="stats-box">
+        <span>Erantzunak: <span id="count">0</span></span>
+        <span>Zuzen: <span id="correct-count">0</span></span>
+    </div>
+    <div class="score-box">Puntuak: <span id="score">0</span></div>
+    
+    <div id="verb-display">...</div>
+
+    <div class="button-group">
+        <button onclick="checkAnswer('NOR')" class="play-btn">NOR</button>
+        <button onclick="checkAnswer('NOR-NORK')" class="play-btn">NOR-NORK</button>
+    </div>
+
+    <div id="feedback"></div>
+</div>
+
+<div id="final-msg">
+    <h2>Emaitza</h2>
+    <hr>
+    <p>Puntuazioa: <strong id="final-score">0</strong></p>
+    <p>Erantzun kopurua: <strong id="final-count">0</strong></p>
+    <p>Asmatutakoak: <strong id="final-correct">0</strong></p>
+    <button onclick="location.reload()" style="background:var(--accent); color:white; border:none; margin-top:20px; width:100%">Berriro jokatu</button>
+</div>
+
+<script>
+    const verbs = [
+        { w: "Naiz", t: "NOR" }, { w: "Du", t: "NOR-NORK" },
+        { w: "Gara", t: "NOR" }, { w: "Dituzte", t: "NOR-NORK" },
+        { w: "Nago", t: "NOR" }, { w: "Zaitut", t: "NOR-NORK" },
+        { w: "Dira", t: "NOR" }, { w: "Nauzu", t: "NOR-NORK" },
+        { w: "Goaz", t: "NOR" }, { w: "Dugu", t: "NOR-NORK" },
+        { w: "Zarete", t: "NOR" }, { w: "Daukazu", t: "NOR-NORK" },
+        { w: "Nator", t: "NOR" }, { w: "Zaitu", t: "NOR-NORK" },
+        { w: "Gaituzte", t: "NOR-NORK" }, { w: "Nintzen", t: "NOR" },
+        { w: "Ninduen", t: "NOR-NORK" }, { w: "Zinen", t: "NOR" },
+        { w: "Zintuen", t: "NOR-NORK" }, { w: "Gaituzte", t: "NOR-NORK" },
+        { w: "Gaude", t: "NOR" }, { w: "Zaituztegu", t: "NOR-NORK" }
+    ];
+
+    let score = 0;
+    let totalAnswers = 0;
+    let correctAnswers = 0;
+    let currentVerb = {};
+    let timeLeft = 60; // 1 minutu
+    let gameActive = true;
+
+    const countdown = setInterval(() => {
+        timeLeft--;
+        let mins = Math.floor(timeLeft / 60);
+        let secs = timeLeft % 60;
+        document.getElementById('timer').innerText = `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+
+        if (timeLeft <= 0) {
+            clearInterval(countdown);
+            endGame();
+        }
+    }, 1000);
+
+    function nextVerb() {
+        if (!gameActive) return;
+        const randomIndex = Math.floor(Math.random() * verbs.length);
+        currentVerb = verbs[randomIndex];
+        document.getElementById('verb-display').innerText = currentVerb.w;
+    }
+
+    function checkAnswer(userChoice) {
+        if (!gameActive) return;
+        
+        totalAnswers++;
+        const feedback = document.getElementById('feedback');
+        
+        if (userChoice === currentVerb.t) {
+            score += 3;
+            correctAnswers++;
+            feedback.innerText = "Zuzen! +3";
+            feedback.className = "correct";
+        } else {
+            score -= 3;
+            feedback.innerText = "Oker! -3";
+            feedback.className = "wrong";
+        }
+        
+        // Eguneratu pantaila
+        document.getElementById('score').innerText = score;
+        document.getElementById('count').innerText = totalAnswers;
+        document.getElementById('correct-count').innerText = correctAnswers;
+        
+        nextVerb();
+        setTimeout(() => { feedback.innerText = ""; }, 600);
+    }
+
+    function endGame() {
+        gameActive = false;
+        document.querySelectorAll('.play-btn').forEach(b => b.disabled = true);
+        document.getElementById('game-card').style.opacity = "0.1";
+        document.getElementById('final-msg').style.display = "block";
+        
+        // Emaitzak kargatu
+        document.getElementById('final-score').innerText = score;
+        document.getElementById('final-count').innerText = totalAnswers;
+        document.getElementById('final-correct').innerText = correctAnswers;
+    }
+
+    nextVerb();
+</script>
+
+</body>
+</html>
